@@ -581,3 +581,40 @@ def resize_to(image: bytes, size: tuple[int, int]) -> bytes:
         return out.getvalue()
     except Exception:  # noqa: BLE001 — a failed resize keeps the extended image
         return image
+
+
+def pad_square(raw: bytes, size: int = 2048, color: tuple[int, int, int] = (127, 127, 127)
+               ) -> tuple[bytes, tuple[int, int, int, int], tuple[int, int]]:
+    """Fit ``raw`` centred on a ``size``×``size`` canvas of ``color`` (BICUBIC).
+
+    EXIF orientation is applied and any transparency is flattened onto white
+    first (via ``prepare``), so the subject sits on paper, not on the grey pad.
+    Returns ``(png_bytes, (x, y, w, h), (orig_w, orig_h))``: the content box in
+    padded pixels and the original (upright) size — what ``svg.crop_to_content``
+    needs to map a square result back to the input's frame. Unlike the other
+    helpers this one raises: the caller can't proceed without the box."""
+    Image = _pil()
+    if Image is None:
+        raise RuntimeError("Pillow is required to prepare an image for vectorizing.")
+    from PIL import ImageOps
+
+    img = Image.open(io.BytesIO(raw))
+    img.load()
+    upright = ImageOps.exif_transpose(img)
+    if upright is not img:
+        raw = _to_png(upright)  # prepare re-reads bytes; hand it the upright image
+    prepared = prepare(raw)
+    flat = Image.open(io.BytesIO(prepared.data))
+    flat.load()
+    flat = flat.convert("RGB")
+    w, h = flat.size
+    # Same arithmetic as ImageOps.contain/pad, so the box matches the pixels.
+    cw, ch = size, size
+    if w > h:
+        ch = round(h / w * size)
+    elif h > w:
+        cw = round(w / h * size)
+    x, y = round((size - cw) * 0.5), round((size - ch) * 0.5)
+    padded = ImageOps.pad(flat, (size, size), method=Image.BICUBIC, color=color,
+                          centering=(0.5, 0.5))
+    return _to_png(padded), (x, y, cw, ch), (w, h)

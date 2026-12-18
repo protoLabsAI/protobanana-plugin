@@ -1,13 +1,14 @@
 id: protobanana
 name: protoBanana Images
-version: 0.7.10
+version: 0.8.0
 min_protoagent_version: 0.223.0
 description: >-
   Native image generation and editing via the protoBanana gateway (self-hosted
   ComfyUI workflows behind LiteLLM): text-to-image, instruction edits,
   region edits, mask inpainting, background removal, multi-image composition,
-  and outpainting. Results land in the core media store, render inline in chat,
-  and — on a vision model — are attached so the agent can see what it made.
+  outpainting, and image-to-SVG conversion. Results land in the core media
+  store and render inline in chat; raster results are also attached on a
+  vision model so the agent can see what it made (SVG results are not).
 repository: https://github.com/protoLabsAI/protobanana-plugin
 
 # All traffic rides graph.sdk.gateway_client() (#1931) — the configured model
@@ -61,6 +62,8 @@ emits:
 
 config_section: protobanana
 config:
+  vectorize_model: protolabs/unlimited-svg
+  vectorize_timeout_s: 900
   gen_model: protolabs/qwen-image
   fast_gen_model: protolabs/qwen-image-2-1-turbo
   inpaint_model: protolabs/qwen-image-inpaint
@@ -81,6 +84,8 @@ config:
   studio_retry_backoff_s: 2    # seconds to wait before the single retry (only when studio_retry_on_524 is true)
 
 settings:
+  - { key: vectorize_model, label: "Vectorize (SVG) model", type: string, description: "Gateway alias for image-to-SVG (Baidu Unlimited SVG served by vLLM)." }
+  - { key: vectorize_timeout_s, label: "Vectorize timeout (s)", type: number, description: "Read timeout for one image-to-SVG call; complex images stream for minutes." }
   - { key: inpaint_model, label: "Inpaint model", type: string, description: "Gateway alias for alpha-mask inpainting." }
   - { key: gen_model, label: "Text-to-image model", type: string, description: "Gateway alias for /images/generations (must exist in the gateway's model_list)." }
   - { key: fast_gen_model, label: "Draft (fast) model", type: string, description: "Alias used when generate_image is called with draft=true — a distilled few-step variant." }

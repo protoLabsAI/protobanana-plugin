@@ -21,7 +21,7 @@ from pathlib import Path
 import httpx
 from langchain_core.tools import tool
 
-from . import client, history, imaging
+from . import client, history, imaging, svg
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +39,8 @@ _DEFAULTS = {
     "bgswap_model": "protolabs/qwen-image-bgswap",
     "region_model": "protolabs/qwen-image-region-edit",
     "outpaint_model": "protolabs/qwen-image-outpaint",
+    "vectorize_model": "protolabs/unlimited-svg",
+    "vectorize_timeout_s": 900,
     "default_size": "1024x1024",
     "timeout_s": 300,
     "show_model": True,
@@ -69,7 +71,7 @@ def validate_ref(props) -> str | None:
 
 def get_tools() -> list:
     return [generate_image, edit_image, stage_product, region_edit,
-            remove_background, compose_images, outpaint_image, inpaint_image,
+            remove_background, compose_images, outpaint_image, inpaint_image, vectorize_image,
             list_pipelines, run_pipeline, save_pipeline]
 
 
@@ -697,6 +699,54 @@ async def inpaint_image(image_ref: str, mask_ref: str, prompt: str, seed: int = 
                        {"tool": "inpaint_image", "model": CFG["inpaint_model"],
                         "image": image_ref, "mask": ref.id, "prompt": prompt, "seed": seed},
                        source_bytes=source, source_name=_ref_name(image_ref))
+    except Exception as e:
+        return _err(e)
+
+
+@tool
+async def vectorize_image(image_ref: str, kind: str = "drawing") -> str:
+    """Convert a raster image into editable vector SVG (real text, shapes and
+    layers — not a pixel trace). Best for diagrams, floor plans, CAD, charts,
+    logos and icons. Photos come out stylized; pass kind="photo".
+    Complex images can take a few minutes. The result is an SVG file, not an
+    image the edit tools accept.
+    """
+    if kind not in ("drawing", "photo"):
+        return 'Error: kind must be "drawing" or "photo".'
+    try:
+        png, box, original = imaging.pad_square(_resolve_image(image_ref))
+        content = [
+            {"type": "image_url", "image_url": {
+                "url": "data:image/png;base64," + base64.b64encode(png).decode()}},
+            {"type": "text", "text": "<image> SVG:"},
+        ]
+        output = await client.chat_stream_text(
+            CFG["vectorize_model"], content,
+            fields={"max_tokens": 30000, "top_p": 1, "top_k": 0,
+                    "repetition_penalty": 1, "temperature": 0.6 if kind == "photo" else 0},
+            timeout_s=CFG["vectorize_timeout_s"])
+        try:
+            document = svg.extract(output)
+        except ValueError:
+            return ('Error: the SVG came back incomplete. Try kind="photo" for photos '
+                    'or a simpler/cropped image.')
+        document = svg.sanitize(svg.crop_to_content(document, box, 2048, original))
+        counts = svg.stats(document)
+        raw = document.encode("utf-8")
+        ref = _registry.save_media(raw, "image/svg+xml", {
+            "tool": "vectorize_image", "model": CFG["vectorize_model"],
+            "image": image_ref, "kind": kind})
+        text = (
+            f"Done — SVG saved as `{ref.id}` ({original[0]}x{original[1]}, "
+            f"{len(raw) / 1024:.1f} KB, {counts['elements']} elements, "
+            f"{counts['text_elements']} text elements).\n\n"
+            "To show the user the image, include this markdown line VERBATIM "
+            "(exact URL, do not paraphrase it away) in your reply:\n"
+            f"![Vectorized image]({ref.url})\n\n"
+            f"This is editable SVG the user can download from {ref.url}.")
+        if kind == "photo":
+            text += " Photo results are stylized, not photo-realistic."
+        return text
     except Exception as e:
         return _err(e)
 

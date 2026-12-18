@@ -5,8 +5,8 @@ backed by the [protoBanana](https://github.com/protoLabsAI/protoBanana) gateway 
 ComfyUI workflows (Qwen-Image-2.1 / 2.1 Turbo, SAM 3 region edit, BiRefNet background
 removal) behind LiteLLM.
 
-The agent gets eight image tools; every result is persisted to the core media store, renders
-inline in chat, and — on a vision model — is attached to the tool result so the agent can
+The agent gets nine image tools; every result is persisted to the core media store, renders
+inline in chat, and raster output — on a vision model — is attached to the tool result so the agent can
 **see** what it just made and iterate (generate → look → refine). Three more tools
 (`list_pipelines`, `run_pipeline`, `save_pipeline`) run and author **pipelines** — saved,
 re-runnable graphs that chain these operations (see `skills/pipelines/SKILL.md`).
@@ -21,6 +21,7 @@ re-runnable graphs that chain these operations (see `skills/pipelines/SKILL.md`)
 | `compose_images` | `/chat/completions` | `protolabs/qwen-image-multiref` (`compose_model`) | Combine 2–10 references into one image (Qwen-Image-2.1 native multi-ref) |
 | `outpaint_image` | `/images/edits` (+margins) | `protolabs/qwen-image-outpaint` (`outpaint_model`) | Extend the canvas |
 | `inpaint_image` | `/images/edits` (+`mask_image`) | `protolabs/qwen-image-inpaint` (`inpaint_model`) | Paint or supply a source-sized alpha mask: transparent = edit, opaque = preserve. The mask rides a `mask_image` data-URL form field (the gateway's LiteLLM proxy drops an OpenAI `mask` file) |
+| `vectorize_image` | `/chat/completions` (streamed) | `protolabs/unlimited-svg` (`vectorize_model`) | Raster image → editable SVG |
 
 ## Install
 
@@ -53,6 +54,13 @@ Built on protoAgent core seams [#1929](https://github.com/protoLabsAI/protoAgent
 
 ## Notes
 
+- **Vectorization**: `vectorize_image` is best on diagrams, floor plans, CAD,
+  charts, logos and icons; photos come out stylized (`kind="photo"`).
+  The output keeps real text and shapes, is sanitized (no scripts or external
+  links), and is cropped back to the input's aspect ratio. The alias needs
+  `baidu/Unlimited-SVG` served by vLLM behind the gateway. Complex images can
+  take minutes, so `vectorize_timeout_s` defaults to 900 seconds.
+
 - **Identity**: `edit_image` keeps a person's likeness when restyling or restaging
   them, and `compose_images` places a person from one photo into another scene. Both
   run on Qwen-Image-2.1, which held likeness as well as or better than the Krea 2
@@ -82,6 +90,9 @@ Built on protoAgent core seams [#1929](https://github.com/protoLabsAI/protoAgent
   automatically either way; core caps attachments at 2 MiB/image).
 
 ## Versions
+
+- **0.8.0** — `vectorize_image` converts raster images into editable SVG with
+  Baidu's Unlimited SVG model over streamed gateway completions.
 
 - **0.7.2** — Images view: while an edit renders with its composer open (a short stage),
   the render status is a slim strip along the stage's bottom edge instead of a card that

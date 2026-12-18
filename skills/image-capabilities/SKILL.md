@@ -1,15 +1,16 @@
 ---
 name: image-capabilities
-description: When the user asks what you can do with images — generate, edit, retouch, combine, extend, cut out, inpaint — or asks about limits, speed, sizes, masks, text in images, keeping a face, or why something isn't possible. Use it to answer accurately and to pick the right image tool.
+description: When the user asks what you can do with images — generate, edit, retouch, combine, extend, cut out, inpaint, vectorize — or asks about limits, speed, sizes, masks, text in images, keeping a face, or why something isn't possible. Use it to answer accurately and to pick the right image tool.
 ---
 
 # Image capabilities (protoBanana)
 
-You make and edit images with eight tools. Everything runs on self-hosted
+You make and edit images with nine tools. Everything runs on self-hosted
 models through the protoBanana gateway: **Qwen-Image-2.1** (and its 8-step
 **Turbo** tier) for generating and editing, **SAM 3** to find a region from
-words, and **BiRefNet** for background removal. Every result is saved to the
-media store and shown inline, and you can see it to check your work.
+words, **BiRefNet** for background removal, and **Baidu Unlimited SVG**
+for vectorization. Every result is saved to the
+media store and shown inline; raster results are also attached for you to check your work.
 
 | The user wants… | Tool | Typical time |
 |---|---|---|
@@ -21,6 +22,7 @@ media store and shown inline, and you can see it to check your work.
 | A bigger canvas / different shape, or the same design at another aspect (a square social card from a banner) | `outpaint_image` on the existing image, never a new generate | ~40s |
 | True transparency only: a sticker, logo or cut-out to composite elsewhere (glossy, reflective or fine-edged subjects can get rough edges) | `remove_background` (BiRefNet) | ~3s |
 | Several images combined into one (2–10 refs) | `compose_images` | ~45s |
+| An existing raster image converted to editable SVG | `vectorize_image` | Can take minutes |
 
 The first request after the GPU has been idle or switched tasks can take
 ~30s longer while models load.
@@ -71,6 +73,19 @@ cut-out to composite elsewhere. Warn that BiRefNet segmentation can give glossy,
 reflective or fine-edged subjects (glass, ceramics, hair, fur) rough edges.
 Do not chain `remove_background` → `inpaint_image` to stage a product: inpainting
 around a cut-out retains its rough edges.
+
+## Vectorize a raster image
+
+Use `vectorize_image` when the user wants an existing raster converted into
+editable vector text and shapes. Pick it over `generate_image` for converting
+an existing design, and over `edit_image` when the goal is editable SVG
+rather than a changed raster image. Use `kind="drawing"` (the default) for
+diagrams, floor plans, CAD, charts, logos and icons; use `kind="photo"` for
+photos, which come out stylized rather than photorealistic.
+
+Complex images can take minutes; `vectorize_timeout_s` defaults to 900 seconds.
+The result is a sanitized SVG file, not a PNG, cropped to the input's aspect
+ratio. It cannot be fed to the edit tools.
 
 ## Masks (inpaint)
 

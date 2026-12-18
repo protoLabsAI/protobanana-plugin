@@ -113,3 +113,13 @@ def test_recipe_discloses_legacy_fallback_limitation():
     assert 'legacy-editor fallback' in recipe
     assert 'may\nchange the product' in recipe
     assert 'do not claim the original pixels were preserved' in recipe
+
+
+def test_vectorization_names_tool_and_both_kinds():
+    """Keep vector conversion and its input modes discoverable."""
+    text = _skill_text()
+    assert "`vectorize_image`" in text
+    assert 'kind="drawing"' in text
+    assert 'kind="photo"' in text
+    assert "SVG file, not a PNG" in text
+    assert "cannot be fed to the edit tools" in text

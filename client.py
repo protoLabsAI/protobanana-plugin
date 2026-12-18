@@ -10,6 +10,9 @@ Three call shapes, matching how protoBanana dispatches:
   SDK's ``extra_body`` does.
 - ``chat_compose`` → POST /chat/completions on the multiref alias —
   the only channel that accepts 2–3 reference images (multiref).
+- ``chat_stream_text`` → POST /chat/completions with ``stream: true``, the
+  concatenated text deltas — for long text outputs (an SVG of 10k+ tokens)
+  that a non-streamed call would lose to Cloudflare's ~100 s 524.
 
 Raises httpx errors / RuntimeError; tools translate to readable strings.
 """
@@ -17,6 +20,7 @@ Raises httpx errors / RuntimeError; tools translate to readable strings.
 from __future__ import annotations
 
 import base64
+import json
 import re
 
 _cfg: dict = {}
@@ -102,3 +106,44 @@ async def chat_compose(model: str, prompt: str, images: list[bytes], *,
     if not match:
         raise RuntimeError(f"chat route returned no image: {text[:200]}")
     return base64.b64decode(match.group(1))
+
+
+async def chat_stream_text(model: str, content: list[dict], *, fields: dict | None = None,
+                           timeout_s: float | None = None) -> str:
+    """Stream a chat completion over SSE and return the concatenated text.
+
+    Bytes keep flowing for the whole generation, so a long output doesn't hit
+    the proxy's idle cutoff. HTTP errors raise ``httpx.HTTPStatusError`` with
+    the body already read, so ``tools._err`` can render it."""
+    from graph.sdk import gateway_client
+
+    payload: dict = {"model": model, "messages": [{"role": "user", "content": content}],
+                     "stream": True}
+    payload.update({k: v for k, v in (fields or {}).items()
+                    if k not in {"model", "messages", "stream"} and v is not None})
+    timeout = float(timeout_s if timeout_s is not None else _cfg.get("timeout_s", 300))
+    parts: list[str] = []
+    async with gateway_client(timeout=timeout) as client:
+        async with client.stream("POST", "/chat/completions", json=payload) as resp:
+            if resp.status_code >= 400:
+                await resp.aread()
+                resp.raise_for_status()
+            async for line in resp.aiter_lines():
+                line = line.strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if not data or data == "[DONE]":
+                    continue
+                try:
+                    chunk = json.loads(data)
+                except ValueError:
+                    continue
+                choices = chunk.get("choices") if isinstance(chunk, dict) else None
+                if not choices:
+                    continue
+                delta = (choices[0] or {}).get("delta") or {}
+                text = delta.get("content")
+                if isinstance(text, str):
+                    parts.append(text)
+    return "".join(parts)

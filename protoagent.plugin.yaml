@@ -6,8 +6,9 @@ description: >-
   Native image generation and editing via the protoBanana gateway (self-hosted
   ComfyUI workflows behind LiteLLM): text-to-image, instruction edits,
   region edits, mask inpainting, background removal, multi-image composition,
-  outpainting, and image-to-SVG conversion. Results land in the core media store, render inline in chat,
-  and — on a vision model — are attached so the agent can see what it made.
+  outpainting, and image-to-SVG conversion. Results land in the core media
+  store and render inline in chat; raster results are also attached on a
+  vision model so the agent can see what it made (SVG results are not).
 repository: https://github.com/protoLabsAI/protobanana-plugin
 
 # All traffic rides graph.sdk.gateway_client() (#1931) — the configured model

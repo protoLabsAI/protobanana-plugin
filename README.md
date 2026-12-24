@@ -26,8 +26,13 @@ re-runnable graphs that chain these operations (see `skills/pipelines/SKILL.md`)
 ## Install
 
 ```bash
-protoagent plugin install https://github.com/protoLabsAI/protobanana-plugin
+python -m server plugin install https://github.com/protoLabsAI/protobanana-plugin
 ```
+
+Run that from a protoAgent checkout, or use **Settings → Plugins** in the console. The plugin is
+off after install: enable `protobanana` in **Settings → Plugins**, or set
+`plugins.enabled: [protobanana]` in `config/langgraph-config.yaml`. It needs protoAgent 0.223.0 or
+later.
 
 Pillow is used for the pixel fix-ups below. It ships with protoAgent core
 (a hard dependency since v0.190.0) and inside the desktop app, so there is

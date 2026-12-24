@@ -1,6 +1,6 @@
 # protoBanana "Images" view: redesign spec
 
-Status: **APPROVED by Josh 2026-10-30**. Owner: designSystem. Date: 2026-10-30.
+Status: **APPROVED by the maintainer 2026-10-30**. Owner: design. Date: 2026-10-30.
 Interactive preview: artifact `a-1793353286738-7f7636`. It has six states and a narrow / Work-panel toggle.
 Replaces the three-column Playground in `protobanana-plugin/view/src` (App.tsx, OpForm.tsx, Compare.tsx, Lineage.tsx, Gallery.tsx, MaskEditor.tsx, QueueStrip.tsx).
 
@@ -159,7 +159,7 @@ The view uses a container query on its own root, not the viewport.
 - #641 ImageDropzone: drop / paste / browse image input
 - #643 Slider: range primitive in `@protolabsai/ui/forms`
 
-## 12. Open questions for Josh
+## 12. Open questions for the maintainer
 1. Is "Images" the right rail name? The alternative is "Image Studio", which still half-collides.
 2. Is "Apply edit" the right default verb after the first image, or should the composer stay on Generate (new image) until you pick an action?
 3. Does Identity edit belong in v1's More menu, or should it be deferred?

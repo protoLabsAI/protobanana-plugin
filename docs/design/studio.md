@@ -1,10 +1,10 @@
 # protoBanana Studio: a console view for driving the image models by hand
 
-Status: design proposal (research + options + epic). Author: Claude, for Josh. Date: 2026-10-29.
+Status: design proposal (research + options + epic). Author: Claude, for the maintainer. Date: 2026-10-29.
 
 The ask: a full **protoBanana console view** in protoAgent where an operator plays with the
 image models directly, without the agent, with a workflow experience that "feels like
-ComfyUI". Josh also asked whether we could just render ComfyUI's own UI.
+ComfyUI". The maintainer also asked whether we could just render ComfyUI's own UI.
 
 **Short answer.**
 
@@ -75,11 +75,11 @@ ComfyUI". Josh also asked whether we could just render ComfyUI's own UI.
   (polling, **no WebSocket**), `fetch_image_bytes` (`protobanana/client.py:55-113`).
 - **Where ComfyUI runs:**
   - It is a separate process on the GPU host. The provider's default is
-    `COMFYUI_BASE_URL=http://protolabs:8188`, and each `model_list` entry's `api_base`
+    `COMFYUI_BASE_URL=http://your-host:8188`, and each `model_list` entry's `api_base`
     overrides it (`protobanana/provider.py:86`).
-  - Install docs run it as a systemd unit on `ava`:
+  - Install docs run it as a systemd unit on the GPU host:
     `main.py --listen 0.0.0.0 --port 8188` (`docs/installation.md:34-39`).
-  - The authoring instance is at `http://ava:8189/` over Tailscale
+  - The authoring instance is at `http://your-host:8189/` on a private network
     (`comfy-workflows/README.md`, "Workflow" step 1).
   - **protoAgent never talks to ComfyUI.** It talks to the gateway (`model.api_base`).
 - **Workflows → aliases.**
@@ -194,7 +194,7 @@ ComfyUI". Josh also asked whether we could just render ComfyUI's own UI.
 ### 2.2 Three ways to "render ComfyUI", and what breaks
 
 **Option A1: link-out or cross-origin iframe straight to the tailnet ComfyUI**
-(`http://ava:8189/`).
+(`http://your-host:8189/`).
 
 - **Mechanically it works today.** ComfyUI sends no `X-Frame-Options`, and CSP is sent only
   with `--offline`, so any origin can frame it (ComfyUI `server.py`).
@@ -211,10 +211,10 @@ ComfyUI". Josh also asked whether we could just render ComfyUI's own UI.
     graphs, upload files, or use ComfyUI-Manager to install code (CVE-2025-67303, an
     unauthenticated RCE in Manager below 3.38). It is acceptable on a private tailnet; it is
     never acceptable for a fleet/hub URL shared beyond that.
-  - **Reachability.** It only works where the *browser* can resolve `ava`, which means Josh's
-    tailnet devices. A fleet-member console viewed through the hub, a remote browser, or a
+  - **Reachability.** It only works where the *browser* can resolve that host, which means
+    devices on the same private network. A fleet-member console viewed through the hub, a remote browser, or a
     customer install without ComfyUI all get a dead frame.
-  - **Mixed content.** An `https` console cannot frame an `http://ava:8189` page. Desktop
+  - **Mixed content.** An `https` console cannot frame an `http://your-host:8189` page. Desktop
     (custom scheme) and `localhost` work; a TLS-fronted console needs ComfyUI on TLS too
     (`--tls-keyfile/--tls-certfile`).
   - **Zero integration.** Results land in ComfyUI's `output/`, not the media store. The agent
@@ -279,13 +279,13 @@ ComfyUI". Josh also asked whether we could just render ComfyUI's own UI.
   the combined work GPL, or force us to offer source for that part and keep a hard module
   boundary. Only the vendored **litegraph** directory is MIT-reusable, and it is a
   Canvas2D, non-React graph lib.
-- This is not legal advice. If Josh ever wants this route, it needs counsel.
+- This is not legal advice. If the maintainer ever wants this route, it needs counsel.
 
 ### 2.3 Verdict
 
 - **We can render it**: A1 as a link-out or optional iframe for the tailnet operator, or A2 with
   an ADR 0008 exception.
-- **We shouldn't make it the product.** What Josh wants (play with *our* models, workflows
+- **We shouldn't make it the product.** What the maintainer wants (play with *our* models, workflows
   that feel like ComfyUI, shared with the agent) is precisely what ComfyUI's UI *doesn't*
   give: it bypasses the aliases, the gateway, the media store, and the agent.
 - **ComfyUI itself is moving the same way.** It shipped **App Mode / App Builder** (2026-03,
@@ -449,7 +449,7 @@ planned.
 | **Agent opens the Studio** ("open that in the studio", "open pipeline X") | A `protobanana-ref` chip in the chat transcript that opens the view on a media id or pipeline. Today a git-installed plugin **cannot** do this: chips need a `src/ext` renderer, and frame components can't open views | **Yes, a small generic core seam:** a core `plugin-view-ref` component kind (like `code-ref`) **or** a `protoComponent:openView {view, message}` frame message routed to `postToPluginView`. Benefits every plugin (campaign, board) |
 | **Pipeline as a reusable tool/skill** | `run_pipeline` / `list_pipelines` tools + a bundled `SKILL.md`. Optionally, per-pipeline tools via `register_late_tool_factory` | None |
 | **Agent authors a pipeline** | A `save_pipeline(spec)` tool validated by the same schema. The view live-updates through the bus (`protobanana.pipeline.saved`) | None |
-| **Bus events for other plugins** (brandLaunch/campaign consuming renders) | `emits: [protobanana.job.done, protobanana.agent.render, protobanana.pipeline.run.done]` in the manifest | None |
+| **Bus events for other plugins** (for example, a campaign agent consuming renders) | `emits: [protobanana.job.done, protobanana.agent.render, protobanana.pipeline.run.done]` in the manifest | None |
 
 The rule from the "don't rebuild core in a plugin" note applies. The Studio **never grows a
 chat box or a prompt-helper LLM pane.** "Help me write a prompt" is "send to agent". The view
@@ -692,7 +692,7 @@ The slices are ordered so a useful Playground ships at S3 and is polished by S5.
   - `expose_as_tool: true` registers a pipeline as its own typed tool via
     `register_late_tool_factory` (name `pipeline_<id>`, args from the pipeline's `inputs`).
   - Plugins can ship `pipelines/` directories.
-  - Bus events `protobanana.pipeline.saved` / `run.done` for brandLaunch and campaign
+  - Bus events `protobanana.pipeline.saved` / `run.done` for campaign
     consumers.
 - **Acceptance:**
   - A marked pipeline appears in the agent's tool list after a reload, with a correct
